@@ -229,6 +229,11 @@ tests/                 Playwright specs, test server and seed data
   replacing the two sanitising middleware above.
 - **Uploaded avatars are written to `public/img/users`.** On a containerised
   deployment that directory needs to be a volume.
+- **The Mapbox token from the course materials is still in the git history.**
+  It has been removed from the working tree and from the build, but rewriting
+  published history is not something to do quietly. The token belongs to the
+  course author, not to this project, and it is read-only and domain-restricted
+  upstream — revoke it if it was ever yours.
 
 ## License
 
