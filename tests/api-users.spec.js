@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { SEED, loginAs, signupAs, uniqueEmail } = require('./helpers');
+const { SEED, loginAs, signupAs, uniqueEmail, sleep } = require('./helpers');
 
 const USER = SEED.USERS.find((user) => user.email === 'user@natours.test');
 
@@ -130,6 +130,12 @@ test.describe('API пользователей и аутентификация', 
   }) => {
     const { token } = await signupAs(request, { prefix: 'pwd' });
     const auth = { Authorization: `Bearer ${token}` };
+
+    // iat в JWT округлён до секунды, а passwordChangedAt ставится со сдвигом в
+    // секунду: если уложиться в ту же секунду, что и вход, старый токен
+    // формально ещё актуален. Ждём перехода границы, иначе тест зависит от
+    // скорости машины — в CI он на этом и падал.
+    await sleep(1100);
 
     const wrongCurrent = await request.patch('/api/v1/users/changePassword', {
       data: {

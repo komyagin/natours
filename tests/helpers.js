@@ -17,6 +17,12 @@ const uniqueEmail = (prefix = 'user') => {
 const passwordOf = (email) =>
   SEED.USERS.find((user) => user.email === email)?.password ?? 'Password123';
 
+/** Пауза в миллисекундах — нужна там, где логика токенов округлена до секунды. */
+const sleep = (ms) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
 /** Логин через API и возврат токена для последующих запросов. */
 const loginAs = async (request, email) => {
   const response = await request.post('/api/v1/users/login', {
@@ -89,6 +95,7 @@ const slugOf = (name) =>
 
 module.exports = {
   SEED,
+  sleep,
   uniqueEmail,
   passwordOf,
   loginAs,
