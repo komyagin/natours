@@ -8,7 +8,7 @@ on:
 
 jobs:
   lint:
-    name: Lint and audit
+    name: Lint, unit tests and audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +21,9 @@ jobs:
       - run: npm ci
 
       - run: npm run lint
+
+      - name: Unit tests
+        run: npm test
 
       # Проверяем только runtime-зависимости: они попадают в продакшен.
       # dev-зависимости (eslint, jest) обновляются по мере выхода новых majors.
