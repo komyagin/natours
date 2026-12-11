@@ -45,7 +45,11 @@ jobs:
       - run: npm ci
 
       - name: Install browsers
-        run: npx playwright install --with-deps chromium
+        # Без --with-deps: он вызывает apt-get update, а на ubuntu-latest один из
+        # репозиториев образа то отдаёт 403, то «no longer signed» — прогон падал
+        # на этом, а не на тестах. Библиотеки, нужные Chromium, в образе раннера
+        # уже есть; если какого-то пакета не хватит, Playwright назовёт его прямо.
+        run: npx playwright install chromium
 
       # Тестовый сервер сам поднимает in-memory MongoDB (mongodb-memory-server),
       # поэтому отдельный сервис базы в CI не нужен.
