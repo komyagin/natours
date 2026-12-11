@@ -1,0 +1,9 @@
+node_modules/
+
+# Сборка клиента: минифицированный файл, линтер его не читает осмысленно
+/public/js/bundle.js
+/public/js/bundle.js.map
+
+# Артефакты Playwright
+/test-results/
+/playwright-report/

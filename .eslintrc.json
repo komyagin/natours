@@ -1,6 +1,16 @@
 {
-  "extends": ["airbnb", "prettier", "plugin:node/recommended"],
+  "extends": ["airbnb-base", "prettier", "plugin:node/recommended"],
   "plugins": ["prettier"],
+  "parserOptions": {
+    // Код и тесты пишутся под Node 22: без этой строки парсер не знает
+    // про optional chaining, nullish coalescing и числовые разделители.
+    "ecmaVersion": 2023,
+    "sourceType": "script"
+  },
+  "env": {
+    "node": true,
+    "es2023": true
+  },
   "rules": {
     "prettier/prettier": "error",
     "spaced-comment": "off",
@@ -14,6 +24,39 @@
     "no-underscore-dangle": "off",
     "class-methods-use-this": "off",
     "prefer-destructuring": ["error", { "object": true, "array": false }],
-    "no-unused-vars": ["error", { "argsIgnorePattern": "req|res|next|val" }]
-  }
+    "no-unused-vars": ["error", { "argsIgnorePattern": "req|res|next|val" }],
+    "import/no-useless-path-segments": "off",
+    "node/no-unsupported-features/es-syntax": "off"
+  },
+  "overrides": [
+    {
+      // Браузерный код — ES-модули, их собирает esbuild
+      "files": ["public/js/**/*.js"],
+      "parserOptions": { "sourceType": "module", "ecmaVersion": 2023 },
+      "env": { "browser": true },
+      "rules": {
+        "node/no-unsupported-features/es-syntax": "off",
+        "node/no-missing-import": "off",
+        "import/prefer-default-export": "off"
+      }
+    },
+    {
+      // Хуки Mongoose обязаны быть обычными функциями: им нужен this документа
+      "files": ["models/**/*.js"],
+      "rules": { "prefer-arrow-callback": "off" }
+    },
+    {
+      // Тесты намеренно требуют модули внутри функций: окружение должно быть
+      // подготовлено до подключения приложения и моделей
+      "files": ["tests/**/*.js", "playwright.config.js"],
+      "env": { "node": true, "jest": true },
+      "rules": {
+        "global-require": "off",
+        "node/no-unpublished-require": "off",
+        "import/no-extraneous-dependencies": ["error", { "devDependencies": true }],
+        "no-await-in-loop": "off",
+        "no-restricted-syntax": "off"
+      }
+    }
+  ]
 }

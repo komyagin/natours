@@ -1,12 +1,22 @@
-export const displayMap = (locations) => {
-  mapboxgl.accessToken =
-    'pk.eyJ1IjoiaGFsbWVydSIsImEiOiJjbG9ma3gxZzgwcXhlMmluMGVrbnR6eGExIn0.UiuA-BqcQrm2zbMKuYUOSA';
-  var map = new mapboxgl.Map({
+/* global mapboxgl */
+/**
+ * Карта маршрута тура.
+ *
+ * Токен Mapbox больше не зашит в код: он приходит из переменной окружения
+ * MAPBOX_ACCESS_TOKEN и попадает на страницу через data-атрибут элемента карты
+ * (инлайновый <script> заблокировала бы политика CSP). Без токена карта просто
+ * не рисуется — остальная страница работает как ни в чём не бывало.
+ */
+export const displayMap = (locations, token, style) => {
+  if (!token || typeof mapboxgl === 'undefined') {
+    return;
+  }
+
+  mapboxgl.accessToken = token;
+  const map = new mapboxgl.Map({
     container: 'map',
-    style: 'mapbox://styles/halmeru/clofmngzo004g01picprr412p',
+    style: style || 'mapbox://styles/mapbox/streets-v12',
     scrollZoom: false,
-    // center: [51.186, 51.447],
-    // zoom: 5,
   });
 
   const bounds = new mapboxgl.LngLatBounds();
@@ -22,7 +32,6 @@ export const displayMap = (locations) => {
       .setLngLat(loc.coordinates)
       .addTo(map);
 
-    // Add popup
     new mapboxgl.Popup({
       offset: 30,
     })

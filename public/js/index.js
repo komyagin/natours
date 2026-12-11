@@ -1,20 +1,18 @@
 /* eslint-disable */
-import '@babel/polyfill';
 import { displayMap } from './mapbox';
-import { login, logout } from './login';
+import { login } from './login';
 import { updateSettings } from './updateSettings';
 
 // DOM ELEMENTS
 const mapBox = document.getElementById('map');
 const loginForm = document.querySelector('.form--login');
-const logOutBtn = document.querySelector('.nav__el--logout');
 const userDataForm = document.querySelector('.form-user-data');
 const userPasswordForm = document.querySelector('.form-user-password');
 
 // DELEGATION
 if (mapBox) {
   const locations = JSON.parse(mapBox.dataset.locations);
-  displayMap(locations);
+  displayMap(locations, mapBox.dataset.mapboxToken, mapBox.dataset.mapboxStyle);
 }
 
 if (loginForm)
@@ -25,7 +23,8 @@ if (loginForm)
     login(email, password);
   });
 
-if (logOutBtn) logOutBtn.addEventListener('click', logout);
+// Выход — обычная ссылка на /logout: она работает и без JavaScript,
+// и не требует запроса к API.
 
 if (userDataForm)
   userDataForm.addEventListener('submit', (e) => {
@@ -34,7 +33,6 @@ if (userDataForm)
     form.append('name', document.getElementById('name').value);
     form.append('email', document.getElementById('email').value);
     form.append('photo', document.getElementById('photo').files[0]);
-    console.log(form);
 
     updateSettings(form, 'data');
   });

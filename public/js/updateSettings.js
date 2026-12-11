@@ -5,10 +5,11 @@ import { showAlert } from './alerts';
 // type is either 'password' or 'data'
 export const updateSettings = async (data, type) => {
   try {
+    // Относительные адреса — см. комментарий в login.js
     const url =
       type === 'password'
-        ? 'http://localhost:3000/api/v1/users/changePassword'
-        : 'http://localhost:3000/api/v1/users/updateMe';
+        ? '/api/v1/users/changePassword'
+        : '/api/v1/users/updateMe';
 
     const res = await axios({
       method: 'PATCH',
@@ -20,6 +21,6 @@ export const updateSettings = async (data, type) => {
       showAlert('success', `${type.toUpperCase()} updated successfully!`);
     }
   } catch (err) {
-    showAlert('error', err.response.data.message);
+    showAlert('error', err.response?.data?.message || 'Update failed');
   }
 };
