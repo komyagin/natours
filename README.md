@@ -237,4 +237,4 @@ tests/                 Playwright specs, test server and seed data
 
 ## License
 
-ISC — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
