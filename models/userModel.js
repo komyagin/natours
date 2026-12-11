@@ -52,22 +52,21 @@ const userSchema = new mongoose.Schema({
   },
 });
 
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+// Mongoose 9 (kareem 3) больше не передаёт next в middleware хуков: хук либо
+// обычная функция, либо async-функция, которая сама возвращает промис.
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
   this.password = await bcrypt.hash(this.password, 12);
   this.passwordConfirm = undefined;
-  next();
 });
 
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password') || this.isNew) return next();
+userSchema.pre('save', async function () {
+  if (!this.isModified('password') || this.isNew) return;
   this.passwordChangedAt = Date.now() - 1000;
-  next();
 });
 
-userSchema.pre(/^find/, function (next) {
+userSchema.pre(/^find/, function () {
   this.find({ active: { $ne: false } });
-  next();
 });
 
 userSchema.methods.correctPassword = async function (
@@ -95,8 +94,6 @@ userSchema.methods.createPasswordResetToken = function () {
     .createHash('sha256')
     .update(resetToken)
     .digest('hex');
-
-  console.log({ resetToken }, this.passwordResetToken);
 
   this.passwordResetExpires = Date.now() + 10 * 60 * 1000;
 

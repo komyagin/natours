@@ -1,0 +1,25 @@
+extends base
+
+block content
+  main.main
+    .login-form
+      h2.heading-secondary.ma-bt-lg Create your account
+      if message
+        .alert.alert--error= message
+      form.form(action='/signup', method='POST')
+        .form__group
+          label.form__label(for='name') Name
+          input#name.form__input(name='name', type='text', placeholder='Jane Doe', required)
+        .form__group
+          label.form__label(for='email') Email address
+          input#email.form__input(name='email', type='email', placeholder='you@example.com', required)
+        .form__group.ma-bt-md
+          label.form__label(for='password') Password (at least 8 characters)
+          input#password.form__input(name='password', type='password', placeholder='••••••••', required, minlength='8')
+        .form__group.ma-bt-md
+          label.form__label(for='password-confirm') Confirm password
+          input#password-confirm.form__input(name='passwordConfirm', type='password', placeholder='••••••••', required, minlength='8')
+        .form__group
+          button.btn.btn--green Sign up
+      p
+        a(href='/login') Already have an account? Log in

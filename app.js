@@ -35,7 +35,6 @@ app.use(
         'https://api.mapbox.com',
         'https://cdnjs.cloudflare.com',
         'blob:',
-        "'self'",
       ],
       connectSrc: [
         "'self'",
@@ -43,6 +42,23 @@ app.use(
         'https://events.mapbox.com',
         'https://cdnjs.cloudflare.com',
       ],
+      // Подключённые в base.pug стили Google Fonts и inline-стили, которые
+      // генерирует mapbox-gl, прежней политикой блокировались: default-src
+      // 'self' распространялся и на style-src, и на img-src.
+      styleSrc: [
+        "'self'",
+        "'unsafe-inline'",
+        'https://api.mapbox.com',
+        'https://fonts.googleapis.com',
+      ],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      imgSrc: [
+        "'self'",
+        'data:',
+        'https://api.mapbox.com',
+        'https://*.mapbox.com',
+      ],
+      workerSrc: ["'self'", 'blob:'],
     },
   }),
 );
@@ -50,19 +66,22 @@ app.use(
 // Development logging
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
-  console.log('Development');
 }
 
-// Limit requests from same IP
+// Limit requests from same IP. Значения можно поднять через окружение —
+// например, в интеграционных тестах, где запросов заведомо больше сотни.
 const limiter = rateLimit({
-  max: 100,
-  windowMs: 60 * 60 * 1000,
+  limit: Number(process.env.RATE_LIMIT_MAX) || 100,
+  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60 * 60 * 1000,
   message: 'Too many requests from this IP, please try again in an hour!',
 });
 app.use('/api', limiter);
 
 // Body parser, reading data from body into req.body
 app.use(express.json({ limit: '10kb' }));
+// Формы браузера отправляют application/x-www-form-urlencoded, а не JSON —
+// без этого парсера req.body у формы входа был бы пустым.
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 
 app.use(cookieParser());
 

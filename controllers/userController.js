@@ -28,19 +28,22 @@ const upload = multer({ storage: multerStorage, fileFilter: multerFilter });
 
 exports.uploadUserPhoto = upload.single('photo');
 
-exports.resizeUserPhoto = (req, res, next) => {
+// sharp пишет файл асинхронно: без ожидания next() успевал отработать раньше,
+// чем файл появляется на диске, а любая ошибка записи становилась
+// unhandledRejection — сервер при такой ошибке завершался.
+exports.resizeUserPhoto = catchAsync(async (req, res, next) => {
   if (!req.file) return next();
 
   req.file.filename = `user-${req.user.id}-${Date.now()}.jpg`;
 
-  sharp(req.file.buffer)
+  await sharp(req.file.buffer)
     .resize(500, 500)
     .toFormat('jpeg')
     .jpeg({ quality: 90 })
     .toFile(`public/img/users/${req.file.filename}`);
 
-  next();
-};
+  return next();
+});
 
 const filterObj = (obj, ...allowedFields) => {
   const newObj = {};
@@ -63,15 +66,14 @@ exports.getMe = (req, res, next) => {
 
 exports.updateMe = catchAsync(async (req, res, next) => {
   if (req.body.password || req.body.passwordConfirm) {
-    return next(new AppError('This route is not for password updates.'), 400);
+    // Без кода состояния AppError по умолчанию превращался в 500
+    return next(new AppError('This route is not for password updates.', 400));
   }
   const filteredBody = filterObj(req.body, 'name', 'email');
   if (req.file) filteredBody.photo = req.file.filename;
 
-  if (req.file) filteredBody.photo = req.file.filename;
-
   const updatedUser = await User.findByIdAndUpdate(req.user.id, filteredBody, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   });
 
@@ -85,7 +87,6 @@ exports.updateMe = catchAsync(async (req, res, next) => {
 
 exports.deleteMe = catchAsync(async (req, res, next) => {
   await User.findByIdAndUpdate(req.user.id, { active: false });
-  res.status(204).json({
-    status: 'success',
-  });
+  // 204 No Content по спецификации не может содержать тело
+  res.status(204).end();
 });

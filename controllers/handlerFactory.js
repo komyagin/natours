@@ -59,18 +59,17 @@ exports.deleteOne = (Model) =>
   catchAsync(async (req, res, next) => {
     const document = await Model.findByIdAndDelete(req.params.id);
     if (!document) {
-      return next(new AppError('No tour found with that ID', 404));
+      return next(new AppError('No document found with that ID', 404));
     }
-    res.status(204).json({
-      status: 'success',
-      data: null,
-    });
+    // 204 No Content не содержит тела — пустой JSON здесь только сбивал
+    // клиентов с толку
+    res.status(204).end();
   });
 
 exports.updateOne = (Model) =>
   catchAsync(async (req, res, next) => {
     const document = await Model.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
     if (!document) {

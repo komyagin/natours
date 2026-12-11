@@ -25,6 +25,7 @@ exports.getTour = catchAsync(async (req, res, next) => {
   res.status(200).render('tour', {
     title: `${tour.name} Tour`,
     tour,
+    mapboxToken: process.env.MAPBOX_ACCESS_TOKEN,
   });
 });
 
@@ -33,6 +34,23 @@ exports.getLogin = catchAsync(async (req, res) => {
     title: 'Login',
   });
 });
+
+exports.getSignup = catchAsync(async (req, res) => {
+  res.status(200).render('signup', {
+    title: 'Sign up',
+  });
+});
+
+/**
+ * Страницы аккаунта для гостя не существуют: вместо JSON с 401 показываем
+ * форму входа — ровно то, что ожидает посетитель браузера.
+ */
+exports.restrictToPage = (req, res, next) => {
+  if (!res.locals.user) {
+    return res.redirect('/login');
+  }
+  return next();
+};
 
 exports.getAccount = (req, res) => {
   res.status(200).render('account', {
@@ -48,7 +66,7 @@ exports.updateUserData = catchAsync(async (req, res, next) => {
       email: req.body.email,
     },
     {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     },
   );

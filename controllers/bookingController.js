@@ -1,10 +1,10 @@
-const Tour = require('../models/tourModel');
-const AppError = require('../utils/appError');
-const catchAsync = require('../utils/catchAsync');
-const factory = require('./handlerFactory');
+const AppError = require('./../utils/appError');
 
+/**
+ * Оформление заказа через Stripe не реализовано: в исходном виде функция была
+ * пустой, поэтому запрос не получал ответа и висел до таймаута. Заглушка
+ * отвечает честно — 501 Not Implemented.
+ */
 exports.getCheckoutSession = (req, res, next) => {
-  // Get the currently booked tour
-  // Create checkout session
-  // Create session as response
+  next(new AppError('Checkout is not implemented yet.', 501));
 };

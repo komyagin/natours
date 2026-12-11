@@ -125,31 +125,22 @@ tourSchema.virtual('reviews', {
   localField: '_id',
 });
 
-tourSchema.pre(/^find/, function (next) {
+// Mongoose 9 не передаёт next в хуки — см. комментарий в userModel.
+tourSchema.pre(/^find/, function () {
   this.populate({
     path: 'guides',
     select: '-__v -passwordChangedAt',
   });
-
-  next();
 });
 
-//Document Middleware: runs before .save() and .create(), not before createMany()!
-tourSchema.pre('save', function (next) {
+// Document Middleware: runs before .save() and .create(), not before createMany()!
+tourSchema.pre('save', function () {
   this.slug = slugify(this.name, { lower: true });
-  next();
 });
 
-//Query middleware
-tourSchema.pre(/^find/, function (next) {
+// Query middleware
+tourSchema.pre(/^find/, function () {
   this.find({ secretTour: { $ne: true } });
-  this.start = Date.now();
-  next();
-});
-
-tourSchema.post(/^find/, function (docs, next) {
-  console.log(`Query took ${Date.now() - this.start} ms`);
-  next();
 });
 
 //Aggregation middleware

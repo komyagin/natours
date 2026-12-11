@@ -36,12 +36,12 @@ const reviewSchema = new mongoose.Schema(
 
 reviewSchema.index({ tour: 1, user: 1 }, { unique: true });
 
-reviewSchema.pre(/^find/, function (next) {
+// Mongoose 9 не передаёт next в хуки — см. комментарий в userModel.
+reviewSchema.pre(/^find/, function () {
   this.populate({
     path: 'user',
     select: 'name photo',
   });
-  next();
 });
 
 reviewSchema.statics.calcAverageRatings = async function (tourId) {
@@ -70,17 +70,20 @@ reviewSchema.statics.calcAverageRatings = async function (tourId) {
   }
 };
 
-reviewSchema.post('save', function () {
-  this.constructor.calcAverageRatings(this.tour);
+// Post-хуки-документов в Mongoose дожидаются промиса, поэтому пересчёт рейтинга
+// успевает завершиться до того, как ответ уйдёт клиенту. Без await клиент
+// несколько секунд видел у тура старый средний рейтинг.
+reviewSchema.post('save', async function () {
+  await this.constructor.calcAverageRatings(this.tour);
 });
 
-reviewSchema.pre(/^findOneAnd/, async function (next) {
-  this.r = await this.findOne();
-  next();
-});
-
-reviewSchema.post(/^findOneAnd/, async function () {
-  await this.r.constructor.calcAverageRatings(this.r.tour);
+// Для findOneAnd(...) пост-хук получает итоговый документ: при обновлении это
+// обновлённая запись (в фабрике стоит new: true), при удалении — удалённая.
+// Прежний вариант через this.findOne() в query- middleware удалён из Mongoose 8+.
+reviewSchema.post(/^findOneAnd/, async function (doc) {
+  if (doc) {
+    await doc.constructor.calcAverageRatings(doc.tour);
+  }
 });
 
 const Review = mongoose.model('Review', reviewSchema);

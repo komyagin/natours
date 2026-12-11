@@ -5,3 +5,16 @@
 /.vscode
 /.cache
 /dev-data/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Загруженные пользователями аватары — в репозитории только примеры из демо
+/public/img/users/*
+!/public/img/users/default.jpg
+!/public/img/users/user-*.jpg
+
+.eslintcache

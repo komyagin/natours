@@ -3,35 +3,57 @@ const { promisify } = require('util');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
-const User = require('../models/userModel');
-const AppError = require('../utils/appError');
-const catchAsync = require('../utils/catchAsync');
-const sendEmail = require('../utils/email');
+const User = require('./../models/userModel');
+const AppError = require('./../utils/appError');
+const catchAsync = require('./../utils/catchAsync');
+const sendEmail = require('./../utils/email');
 
 const signToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN,
   });
 
-const createSendToken = (user, statusCode, res) => {
+/**
+ * Куки с токеном живёт столько же, сколько сам токен, и только по HTTPS:
+ * флаг secure ставится по факту защищённого соединения, а не по NODE_ENV —
+ * иначе приложение за обычным HTTP-прокси вообще не умеет логиниться.
+ */
+const cookieOptions = (req) => ({
+  expires: new Date(
+    Date.now() + process.env.JWT_COOKIE_EXPIRES_IN * 24 * 60 * 60 * 1000,
+  ),
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: req.secure || req.headers['x-forwarded-proto'] === 'https',
+});
+
+const createSendToken = (user, statusCode, req, res) => {
   const token = signToken(user._id);
-  const cookieOptions = {
-    expires: new Date(
-      Date.now() + process.env.JWT_COOKIE_EXPIRES_IN * 24 * 60 * 60 * 1000,
-    ),
-    httpOnly: true,
-  };
-  if (process.env.NODE_ENV === 'production') cookieOptions.secure = true;
-  res.cookie('jwt', token, cookieOptions);
+  res.cookie('jwt', token, cookieOptions(req));
   user.password = undefined;
 
   res.status(statusCode).json({
     status: 'success',
     token,
     data: {
-      user: user,
+      user,
     },
   });
+};
+
+/**
+ * Проверка пары «почта — пароль». Общая для JSON-API и для формы входа:
+ * раньше логика была зашита прямо в обработчик и повторять её было негде.
+ */
+const authenticate = async (email, password) => {
+  if (!email || !password) {
+    throw new AppError('Please provide email and password!', 400);
+  }
+  const user = await User.findOne({ email }).select('+password');
+  if (!user || !(await user.correctPassword(password, user.password))) {
+    throw new AppError('Incorrect email or password', 401);
+  }
+  return user;
 };
 
 exports.signup = catchAsync(async (req, res, next) => {
@@ -41,25 +63,68 @@ exports.signup = catchAsync(async (req, res, next) => {
     password: req.body.password,
     passwordConfirm: req.body.passwordConfirm,
   });
-  createSendToken(newUser, 201, res);
+  createSendToken(newUser, 201, req, res);
 });
 
 exports.login = catchAsync(async (req, res, next) => {
-  const { email, password } = req.body;
-
-  // Check email and password exist
-  if (!email || !password) {
-    return next(new AppError('Please provide email and password!', 400));
-  }
-  // Check if user exists and password is correct
-  const user = await User.findOne({ email }).select('+password');
-  if (!user || !(await user.correctPassword(password, user.password))) {
-    return next(new AppError('Incorrect email or password', 401));
-  }
-
-  // If everything ok, send token to client
-  createSendToken(user, 200, res);
+  const user = await authenticate(req.body.email, req.body.password);
+  createSendToken(user, 200, req, res);
 });
+
+/**
+ * Вход из формы /login без JavaScript: тот же самый токен кладётся в куку,
+ * но клиенту возвращается страница, а не JSON. Ошибки возвращаются на ту же
+ * форму — показывать посетителю страницу «что-то пошло не так» из-за опечатки
+ * в пароле не за что.
+ */
+exports.loginWeb = catchAsync(async (req, res, next) => {
+  try {
+    const user = await authenticate(req.body.email, req.body.password);
+    res.cookie('jwt', signToken(user._id), cookieOptions(req));
+    return res.redirect('/');
+  } catch (err) {
+    if (!(err instanceof AppError)) return next(err);
+    return res.status(err.statusCode).render('login', {
+      title: 'Login',
+      message: err.message,
+    });
+  }
+});
+
+/** Регистрация из формы /signup. Повторяет JSON-API, но отвечает страницей. */
+exports.signupWeb = catchAsync(async (req, res, next) => {
+  try {
+    const newUser = await User.create({
+      name: req.body.name,
+      email: req.body.email,
+      password: req.body.password,
+      passwordConfirm: req.body.passwordConfirm,
+    });
+    res.cookie('jwt', signToken(newUser._id), cookieOptions(req));
+    return res.redirect('/');
+  } catch (err) {
+    // Mongoose 9 кладёт код дубликата в cause, а не в саму ошибку
+    const isDuplicate = err.code === 11000 || err.cause?.code === 11000;
+    if (err.name === 'ValidationError' || isDuplicate) {
+      const message = isDuplicate
+        ? err.message || 'This email is already in use'
+        : Object.values(err.errors)
+            .map((field) => field.message)
+            .join('. ');
+      return res.status(400).render('signup', {
+        title: 'Sign up',
+        message,
+      });
+    }
+    return next(err);
+  }
+});
+
+/** Выход из формы: кука снимается, пользователя — на главную. */
+exports.logoutWeb = (req, res) => {
+  res.clearCookie('jwt');
+  res.redirect('/');
+};
 
 exports.aliasUserFields = (req, res, next) => {
   req.query.fields = 'name,email';
@@ -75,14 +140,14 @@ exports.logout = (req, res) => {
 };
 
 exports.protect = catchAsync(async (req, res, next) => {
-  //Getting token and check of it's there
+  // Getting token and check of it's there
   let token;
   if (
     req.headers.authorization &&
     req.headers.authorization.startsWith('Bearer')
   ) {
     token = req.headers.authorization.split(' ')[1];
-  } else if (req.cookies.jwt) {
+  } else if (req.cookies.jwt && req.cookies.jwt !== 'loggedout') {
     token = req.cookies.jwt;
   }
   if (!token) {
@@ -93,17 +158,17 @@ exports.protect = catchAsync(async (req, res, next) => {
   // Verification token
   const decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
 
-  //Check if user still exist
+  // Check if user still exists
   const freshUser = await User.findById(decoded.id);
   if (!freshUser) {
     return next(
       new AppError(
-        'The user belonging to the token does not longer exitst!',
+        'The user belonging to the token does not longer exist!',
         401,
       ),
     );
   }
-  //Check if user changed password after the token was issued
+  // Check if user changed password after the token was issued
   if (freshUser.changedPasswordAfter(decoded.iat)) {
     return next(
       new AppError('User recently changed password! Please log in again!', 401),
@@ -116,7 +181,7 @@ exports.protect = catchAsync(async (req, res, next) => {
 
 // Only for rendered pages, no errors!
 exports.isLoggedIn = async (req, res, next) => {
-  if (req.cookies.jwt) {
+  if (req.cookies.jwt && req.cookies.jwt !== 'loggedout') {
     try {
       // 1) verify token
       const decoded = await promisify(jwt.verify)(
@@ -155,16 +220,24 @@ exports.restrictTo =
   };
 
 exports.forgotPassword = catchAsync(async (req, res, next) => {
-  //Get user based on posted email
+  // Get user based on posted email
   const user = await User.findOne({ email: req.body.email });
+
+  // Ответ одинаковый и для существующей, и для несуществующей почты:
+  // иначе эндпоинт работает как проверка «есть ли у вас аккаунт».
+  const genericResponse = {
+    status: 'success',
+    message: 'If such an email exists, a reset token has been sent',
+  };
   if (!user) {
-    //TODO: Remove later due to security
-    return next(new AppError('There is no user with this email', 404));
+    return res.status(200).json(genericResponse);
   }
-  //Generate random reset token
+
+  // Generate random reset token
   const resetToken = user.createPasswordResetToken();
   await user.save({ validateBeforeSave: false });
-  //Send it to user's email
+
+  // Send it to user's email
   const resetURL = `${req.protocol}://${req.get(
     'host',
   )}/api/v1/users/resetPassword/${resetToken}`;
@@ -176,10 +249,7 @@ exports.forgotPassword = catchAsync(async (req, res, next) => {
       subject: 'Your password reset token (valid for 10 min)',
       message,
     });
-    res.status(200).json({
-      status: 'success',
-      message: 'Token sent to email',
-    });
+    res.status(200).json(genericResponse);
   } catch (err) {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
@@ -192,8 +262,9 @@ exports.forgotPassword = catchAsync(async (req, res, next) => {
     );
   }
 });
+
 exports.resetPassword = catchAsync(async (req, res, next) => {
-  //Get user based on the token
+  // Get user based on the token
   const hashedToken = crypto
     .createHash('sha256')
     .update(req.params.token)
@@ -203,10 +274,10 @@ exports.resetPassword = catchAsync(async (req, res, next) => {
     passwordResetToken: hashedToken,
     passwordResetExpires: { $gt: Date.now() },
   });
-  console.log(user);
-  //If token has not expired, and there is user, set the new password
+
+  // If token has not expired, and there is user, set the new password
   if (!user) {
-    return next(new AppError('Token is invalid or expired!', 500));
+    return next(new AppError('Token is invalid or expired!', 400));
   }
   user.password = req.body.password;
   user.passwordConfirm = req.body.passwordConfirm;
@@ -214,23 +285,25 @@ exports.resetPassword = catchAsync(async (req, res, next) => {
   user.passwordResetExpires = undefined;
   await user.save();
 
-  //Update changedPasswordAt property for the user
-  //Log the user in, send JWT
-  createSendToken(user, 200, res);
+  // Update changedPasswordAt property for the user
+  // Log the user in, send JWT
+  createSendToken(user, 200, req, res);
 });
 
 exports.updatePassword = catchAsync(async (req, res, next) => {
   // Get user from the collection
   const user = await User.findById(req.user.id).select('+password');
-  // Check if POSTed password is correct
-  // If so, update password
-  if (user.correctPassword(req.body.password, user.password)) {
-    user.password = req.body.password;
-    user.passwordConfirm = req.body.passwordConfirm;
-  } else {
-    return next(new AppError('Incorrect password', 403));
+
+  // Текущий и новый пароль — разные поля. Когда оба брались из одного
+  // req.body.password, проверка «введите текущий пароль» ничего не проверяла.
+  if (!(await user.correctPassword(req.body.passwordCurrent, user.password))) {
+    return next(new AppError('Your current password is wrong.', 401));
   }
-  await user.save(user);
+
+  user.password = req.body.password;
+  user.passwordConfirm = req.body.passwordConfirm;
+  await user.save();
+
   // Log user in, send JWT
-  createSendToken(user, 200, res);
+  createSendToken(user, 200, req, res);
 });
